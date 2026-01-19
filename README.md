@@ -1,78 +1,133 @@
-# Payment Gateway Platform – Multi-Method Processing & Hosted Checkout
+# Payment Gateway Platform – Async Processing, Webhooks & Hosted Checkout
 
 ## Project Description
 
-This project is a **production-ready Payment Gateway platform** inspired by real-world systems like **Razorpay** and **Stripe**.
+This project is a **production-ready Payment Gateway platform** inspired by real-world systems such as **Razorpay** and **Stripe**.
 
-It enables merchants to securely create payment orders via APIs and allows customers to complete payments through a **hosted checkout page** supporting **UPI** and **Card** payments.
+It supports **asynchronous payment processing**, **webhook delivery with retries**, **refunds**, **idempotent APIs**, and a **hosted checkout + embeddable JavaScript SDK**.
 
-The system is designed with clean architecture, strict validation logic, and realistic payment lifecycle management, making it suitable for **fintech learning**, **backend system design evaluation**, and **full-stack development demonstrations**.
+The system is designed to demonstrate **real fintech backend architecture**, including background workers, Redis job queues, HMAC-secured webhooks, and fault-tolerant retry logic.
 
 ---
 
 ## Key Features
 
-- Merchant authentication using **API Key & API Secret**
-- Automatic **test merchant seeding** on startup
-- Secure **order creation and retrieval APIs**
-- **Multi-method payment processing**
-  - **UPI payments**
-    - VPA validation
-  - **Card payments**
-    - Luhn algorithm validation
-    - Expiry date validation
-    - Card network detection (Visa, Mastercard, Amex, RuPay)
-- **Hosted Checkout Page** for customers
-- **Payment lifecycle management**
-  - `processing → success / failed`
-- **Deterministic Test Mode** for predictable success/failure
-- **Merchant Dashboard**
-  - API credentials
-  - Transaction statistics
-  - Transaction history
-- Fully **Dockerized architecture** with one-command startup
-- **Health check endpoint** for service monitoring
-- Responsive and clean UI for dashboard and checkout
+### Core Gateway
+
+* Merchant authentication using **API Key & API Secret**
+* Automatic **test merchant seeding**
+* Secure **order creation & retrieval**
+* Multi-method payments:
+
+  * **UPI** (VPA validation)
+  * **Card** (Luhn check, expiry validation, network detection)
+* Payment lifecycle:
+
+  * `pending → success / failed`
+* **Capture support** for successful payments
+
+### Async Processing (Deliverable-2)
+
+* **Redis + Bull job queues**
+* Dedicated **worker service**
+* Non-blocking API responses
+* Deterministic **TEST_MODE** for evaluation
+
+### Webhooks
+
+* Events:
+
+  * `payment.success`
+  * `payment.failed`
+  * `refund.created`
+  * `refund.processed`
+* **HMAC-SHA256 signature verification**
+* **Automatic retry with exponential backoff**
+* Retry schedule:
+
+  * Immediate → 1m → 5m → 30m → 2h
+* Test retry mode:
+
+  * `WEBHOOK_RETRY_INTERVALS_TEST=true`
+* Webhook delivery logs with retry metadata
+
+### Refunds
+
+* Full & partial refunds
+* Async refund processing
+* Validation prevents over-refunds
+* Refund lifecycle:
+
+  * `pending → processed`
+
+### Idempotency
+
+* `Idempotency-Key` header support
+* Prevents duplicate charges
+* Cached responses valid for **24 hours**
+
+### Frontend & SDK
+
+* **Merchant Dashboard**
+
+  * API credentials
+  * Transactions
+  * Webhook logs
+* **Hosted Checkout Page**
+* **Embeddable JavaScript SDK**
+
+  * Modal + iframe
+  * `postMessage` communication
+  * Zero redirects
+
+### DevOps
+
+* Fully **Dockerized**
+* One-command startup
+* Health check endpoint
+* Job queue status endpoint (required for evaluation)
 
 ---
 
 ## Quick Start
 
 ```bash
-# Clone the repository
 git clone <repo-url>
 cd payment-gateway
-
-# Start all services
 docker-compose up -d --build
 ```
 
+---
 
 ## Access URLs
 
-| Service | URL |
-|--------|-----|
-| Merchant Dashboard | http://localhost:3000 |
-| Checkout Page | http://localhost:3001/checkout?order_id=ORDER_ID |
-| Backend API | http://localhost:8000 |
-| Health Check | http://localhost:8000/health |
+| Service       | URL                                                                    |
+| ------------- | ---------------------------------------------------------------------- |
+| Backend API   | [http://localhost:8000](http://localhost:8000)                         |
+| Dashboard     | [http://localhost:3000](http://localhost:3000)                         |
+| Checkout Page | [http://localhost:3001/checkout](http://localhost:3001/checkout)       |
+| SDK File      | [http://localhost:3001/checkout.js](http://localhost:3001/checkout.js) |
+| Redis         | localhost:6379                                                         |
+| Health        | [http://localhost:8000/health](http://localhost:8000/health)           |
 
+---
 
-## Demo Video : 
+## Demo Video
 
-   [demo Link](https://drive.google.com/file/d/1kWy2BeJTwsvI1Pn2_UDnMLRlXpPWU2lD/view?usp=sharing)
+[Demo Link](https://drive.google.com/file/d/1kWy2BeJTwsvI1Pn2_UDnMLRlXpPWU2lD/view?usp=sharing)
+
 ---
 
 ## Test Merchant Credentials
 
-The application automatically seeds a **test merchant** on startup.
+Seeded automatically at startup:
 
+```text
 Email: test@example.com
-
-API Key: key_test_abc123  
-API Secret: secret_test_xyz789  
-
-Use these credentials for all authenticated API requests and dashboard access.
+API Key: key_test_abc123
+API Secret: secret_test_xyz789
+Webhook Secret: whsec_test_abc123
+```
 
 ---
 
@@ -85,99 +140,108 @@ user@paytm
 test@phonepe
 ```
 
-### Card (Visa – Recommended)
+### Card (Visa)
 
 ```text
-Card Number: 4111 1111 1111 1111
+4111 1111 1111 1111
 Expiry: 12/26
 CVV: 123
 Name: Test User
 ```
 
+---
 
-## Project Structure
+## Embeddable JavaScript SDK
 
-```text
-├── backend/            # Node.js + Express API
-├── frontend/           # Merchant Dashboard (React)
-├── checkout-page/      # Hosted Checkout (React)
-├── docker-compose.yml
-├── .env.example
-└── README.md
+### Include SDK
+
+```html
+<script src="http://localhost:3001/checkout.js"></script>
+```
+
+### Usage
+
+```html
+<script>
+  const checkout = new PaymentGateway({
+    key: "key_test_abc123",
+    orderId: "order_xyz",
+    onSuccess: (res) => console.log("Success:", res),
+    onFailure: (err) => console.log("Failed:", err),
+    onClose: () => console.log("Closed")
+  });
+
+  checkout.open();
+</script>
+```
+
+### Behavior
+
+* Opens modal
+* Loads checkout page in iframe
+* Communicates via `postMessage`
+* No page redirects
+
+---
+
+## Async Payment Flow
+
+1. Merchant creates payment → status `pending`
+2. Payment ID enqueued to Redis
+3. Worker processes payment asynchronously
+4. Status updated to `success` / `failed`
+5. Webhook delivery job enqueued
+6. Webhook delivered with retries if needed
+
+---
+
+## Webhook Verification (Merchant Side)
+
+```js
+const crypto = require("crypto");
+
+function verifyWebhook(payload, signature, secret) {
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(JSON.stringify(payload))
+    .digest("hex");
+
+  return signature === expected;
+}
 ```
 
 ---
 
-## Services
+## Job Queue Status (Required Endpoint)
 
-| Service | Port | Description |
-|--------|------|-------------|
-| Backend API | 8000 | Payment gateway logic |
-| Dashboard | 3000 | Merchant-facing UI |
-| Checkout | 3001 | Customer payment UI |
-| PostgreSQL | 5432 | Persistent database |
+```http
+GET /api/v1/test/jobs/status
+```
 
----
+Example Response:
 
-## Technology Stack
-
-### Frontend
-- React.js (Vite)
-- React Router DOM
-- Fetch API
-- Custom CSS
-- Nginx (production build)
-
-### Backend
-- Node.js (v18)
-- Express.js
-- Custom validation utilities
-- Environment-based configuration
-
-### Database
-- PostgreSQL (v15)
-
-### DevOps & Containerization
-- Docker
-- Docker Compose
-- Nginx
-
----
-
-## Architecture Overview
-
-The system follows a **service-oriented architecture**:
-
-### Merchant Dashboard (React)
-Used by merchants to view API credentials, statistics, and transactions.
-
-### Checkout Page (React)
-A public-facing hosted checkout used by customers to complete payments.
-
-### Backend API (Express)
-Handles authentication, order management, payment processing, validation, and lifecycle state transitions.
-
-### Database (PostgreSQL)
-Stores merchants, orders, payments, and related metadata with proper relationships and indexes.
-
----
-
-## Architecture Diagrams
-
-* [System Architecture](docs/images/architecture.png)
-* [Database ERD](docs/images/erd.png)
+```json
+{
+  "pending": 3,
+  "processing": 1,
+  "completed": 42,
+  "failed": 0,
+  "worker_status": "running"
+}
+```
 
 ---
 
 ## Environment Configuration
 
-Create a `.env` file using the following template:
+`.env.example`
 
 ```env
 DATABASE_URL=postgresql://gateway_user:gateway_pass@postgres:5432/payment_gateway
 PORT=8000
+REDIS_URL=redis://redis:6379
 
-# Test merchant (auto-seeded)
+# Test merchant
 TEST_MERCHANT_EMAIL=test@example.com
 TEST_API_KEY=key_test_abc123
 TEST_API_SECRET=secret_test_xyz789
@@ -186,55 +250,49 @@ TEST_API_SECRET=secret_test_xyz789
 TEST_MODE=false
 TEST_PAYMENT_SUCCESS=true
 TEST_PROCESSING_DELAY=1000
-```
 
-A sample file is provided as `.env.example`.
+# Webhooks
+WEBHOOK_RETRY_INTERVALS_TEST=true
+```
 
 ---
 
-## Payment Flow
+## Project Structure
 
-1. Merchant creates an order via API  
-2. Customer is redirected to hosted checkout  
-3. Customer selects payment method (UPI / Card)  
-4. Payment enters `processing` state  
-5. Backend simulates bank processing  
-6. Payment resolves to:
-   - **Success** → `/success`
-   - **Failure** → `/failure`
-7. Merchant can view the transaction in the dashboard  
+```text
+backend/
+  src/
+    jobs/
+    workers/
+    repositories/
+checkout-page/
+  public/
+    checkout.js
+  src/
+dashboard/
+docker-compose.yml
+submission.yml
+README.md
+```
 
 ---
-
-## Testing Failure Scenarios
-
-To force all payments to fail (for demo or evaluation):
-
-```env
-TEST_MODE=true
-TEST_PAYMENT_SUCCESS=false
-```
-
-Restart only the backend service:
-
-```bash
-docker-compose restart api
-```
 
 ## Health Check
-
-Verify backend readiness:
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-Expected response:
+Response:
 
 ```json
 {
   "status": "healthy",
-  "database": "connected",
-  "timestamp": "..."
+  "database": "connected"
 }
 ```
+
+---
+
+
+
