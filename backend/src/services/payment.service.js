@@ -4,15 +4,9 @@ import { isValidCardNumber } from "../utils/luhn.js";
 import { detectCardNetwork } from "../utils/cardNetwork.js";
 import { isValidExpiry } from "../utils/expiryValidator.js";
 import { generatePaymentId } from "../utils/paymentIdGenerator.js";
-import {
-  createPayment,
-  updatePaymentStatus
-} from "../repositories/payment.repo.js";
+import { createPayment } from "../repositories/payment.repo.js";
 import { findOrderById } from "../repositories/order.repo.js";
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
+import { paymentQueue } from "../queue/payment.queue.js";
 
 export async function createPaymentService(body, merchant) {
   const { order_id, method } = body;
@@ -29,7 +23,8 @@ export async function createPaymentService(body, merchant) {
     merchant_id: merchant.id,
     amount: order.amount,
     currency: order.currency,
-    method
+    method,
+    status: "pending" // 🔹 CHANGED: async flow starts here
   };
 
   /* 🔹 UPI PAYMENT */
@@ -48,7 +43,6 @@ export async function createPaymentService(body, merchant) {
       throw apiError(400, "INVALID_CARD", "Card validation failed");
     }
 
-    /* ✅ CRITICAL FIX: SANITIZE CARD NUMBER */
     const cleanedNumber = number.replace(/\D/g, "");
 
     if (!isValidCardNumber(cleanedNumber)) {
@@ -68,32 +62,17 @@ export async function createPaymentService(body, merchant) {
     throw apiError(400, "BAD_REQUEST_ERROR", "Invalid payment method");
   }
 
-  /* 🔹 Create payment with status = processing */
+  /* 🔹 Create payment (NO processing here) */
   const payment = await createPayment(paymentData);
 
-  /* 🔹 Processing simulation */
-  const testMode = process.env.TEST_MODE === "true";
-  const delay = testMode
-    ? parseInt(process.env.TEST_PROCESSING_DELAY || "1000", 10)
-    : Math.floor(Math.random() * 5000) + 5000;
+  /* 🔹 Enqueue async processing job */
+  await paymentQueue.add({
+    paymentId: payment.id
+  });
 
-  await sleep(delay);
+  return {
+  ...payment,
+  status: "pending"
+};
 
-  const success =
-    testMode
-      ? process.env.TEST_PAYMENT_SUCCESS !== "false"
-      : Math.random() < (method === "upi" ? 0.9 : 0.95);
-
-  if (success) {
-    await updatePaymentStatus(payment.id, "success", null, null);
-  } else {
-    await updatePaymentStatus(
-      payment.id,
-      "failed",
-      "PAYMENT_FAILED",
-      "Payment processing failed"
-    );
-  }
-
-  return payment;
 }

@@ -19,11 +19,17 @@ export async function seedTestMerchant() {
     return;
   }
 
+  // ✅ Insert ONLY base columns (schema-safe)
   await pool.query(
     `
     INSERT INTO merchants (
-      id, name, email, api_key, api_secret
-    ) VALUES ($1, $2, $3, $4, $5)
+      id,
+      name,
+      email,
+      api_key,
+      api_secret
+    )
+    VALUES ($1, $2, $3, $4, $5)
     `,
     [
       "550e8400-e29b-41d4-a716-446655440000",
